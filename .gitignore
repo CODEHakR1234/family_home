@@ -1,5 +1,12 @@
 # See https://help.github.com/articles/ignoring-files/ for more about ignoring files.
 
+# ===== PYTHON CACHE (GLOBAL) =====
+# Python bytecode
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+
 # ===== FRONTEND (Next.js) =====
 # dependencies
 frontend/node_modules

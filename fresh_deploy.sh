@@ -49,12 +49,19 @@ stop_all_services() {
 ensure_postgres_running() {
   log "🔌 PostgreSQL 시작 중..."
   
-  # PostgreSQL 서비스 시작
-  brew services start postgresql@16 || true
+  # 기존 PostgreSQL 프로세스 강제 종료
+  pkill -f postgres || true
+  sleep 2
   
-  # 연결 확인
-  local retries=10
-  local delay=1
+  # PostgreSQL 서비스 시작
+  if ! brew services start postgresql@16; then
+    log "❌ PostgreSQL 서비스 시작 실패"
+    return 1
+  fi
+  
+  # 연결 확인 (더 긴 대기 시간)
+  local retries=30
+  local delay=2
   for i in $(seq 1 $retries); do
     if pg_isready -q; then
       log "✅ PostgreSQL가 실행 중입니다"
@@ -71,11 +78,24 @@ ensure_postgres_running() {
 reset_database() {
   log "🗄️ 데이터베이스 완전 초기화 중..."
   
+  # 기존 연결 강제 종료
+  log "🔌 기존 데이터베이스 연결 종료 중..."
+  psql -d postgres -c "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = 'family_home' AND pid <> pg_backend_pid();" || true
+  
   # 기존 데이터베이스 삭제
-  dropdb family_home || true
+  if dropdb family_home 2>/dev/null; then
+    log "✅ 기존 데이터베이스가 삭제되었습니다"
+  else
+    log "🟡 기존 데이터베이스가 없거나 삭제할 수 없습니다"
+  fi
   
   # 새 데이터베이스 생성
-  createdb family_home
+  if createdb family_home; then
+    log "✅ 새 데이터베이스가 생성되었습니다"
+  else
+    log "❌ 새 데이터베이스 생성 실패"
+    return 1
+  fi
   
   log "✅ 데이터베이스가 초기화되었습니다"
 }
@@ -83,9 +103,11 @@ reset_database() {
 clear_uploads() {
   log "📁 업로드 파일들 정리 중..."
   
-  # uploads 폴더 내용 삭제 (폴더는 유지)
-  rm -rf "$BACKEND_DIR/uploads/photos/*" 2>/dev/null || true
-  rm -rf "$BACKEND_DIR/uploads/*" 2>/dev/null || true
+  # uploads 폴더 내용 삭제 (더 안전한 방법)
+  if [ -d "$BACKEND_DIR/uploads" ]; then
+    find "$BACKEND_DIR/uploads" -mindepth 1 -delete 2>/dev/null || true
+    log "✅ 기존 업로드 파일들이 삭제되었습니다"
+  fi
   
   # uploads 폴더 재생성
   mkdir -p "$BACKEND_DIR/uploads/photos"
@@ -224,10 +246,16 @@ main() {
   stop_all_services
   
   # 2. PostgreSQL 시작
-  ensure_postgres_running
+  if ! ensure_postgres_running; then
+    log "❌ PostgreSQL 시작에 실패했습니다. 스크립트를 중단합니다."
+    exit 1
+  fi
   
   # 3. 데이터베이스 초기화
-  reset_database
+  if ! reset_database; then
+    log "❌ 데이터베이스 초기화에 실패했습니다. 스크립트를 중단합니다."
+    exit 1
+  fi
   
   # 4. 업로드 파일 정리
   clear_uploads
