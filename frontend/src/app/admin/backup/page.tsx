@@ -40,7 +40,7 @@ export default function BackupManagement() {
       } else {
         setError("백업 목록을 불러오는데 실패했습니다.");
       }
-    } catch (error) {
+    } catch {
       setError("서버 연결에 실패했습니다.");
     } finally {
       setIsLoading(false);
@@ -64,7 +64,7 @@ export default function BackupManagement() {
       } else {
         setError("백업 생성에 실패했습니다.");
       }
-    } catch (error) {
+    } catch {
       setError("서버 연결에 실패했습니다.");
     } finally {
       setIsCreatingBackup(false);
@@ -87,7 +87,7 @@ export default function BackupManagement() {
       } else {
         setError("백업 삭제에 실패했습니다.");
       }
-    } catch (error) {
+    } catch {
       setError("서버 연결에 실패했습니다.");
     }
   };
@@ -107,7 +107,7 @@ export default function BackupManagement() {
       } else {
         setError("백업 복원에 실패했습니다.");
       }
-    } catch (error) {
+    } catch {
       setError("서버 연결에 실패했습니다.");
     }
   };

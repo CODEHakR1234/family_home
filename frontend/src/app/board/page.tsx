@@ -1,113 +1,92 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import Link from "next/link";
-
-interface Post {
-  id: string;
-  title: string;
-  content: string;
-  author: string;
-  date: string;
-  likes: number;
-  comments: Comment[];
-}
-
-interface Comment {
-  id: string;
-  content: string;
-  author: string;
-  date: string;
-}
+import { postsAPI, type Post } from "@/lib/api";
+import { useRealtimeNotifications } from '@/lib/hooks';
 
 export default function Board() {
-  const [posts, setPosts] = useState<Post[]>([
-    {
-      id: "1",
-      title: "주말 가족 여행 계획",
-      content: "이번 주말에 가족 여행을 가려고 하는데, 어디로 가면 좋을까요? 아이들이 좋아할 만한 곳으로 추천해주세요!",
-      author: "엄마",
-      date: "2024-12-13",
-      likes: 3,
-      comments: [
-        {
-          id: "1",
-          content: "에버랜드는 어떨까요? 아이들이 정말 좋아할 것 같아요!",
-          author: "아빠",
-          date: "2024-12-13",
-        },
-        {
-          id: "2",
-          content: "저는 동물원도 좋을 것 같아요! 🦁",
-          author: "아들",
-          date: "2024-12-13",
-        },
-      ],
-    },
-    {
-      id: "2",
-      title: "오늘 저녁 메뉴",
-      content: "오늘 저녁에 뭘 먹을까요? 다들 원하는 메뉴가 있으면 말씀해주세요!",
-      author: "엄마",
-      date: "2024-12-12",
-      likes: 2,
-      comments: [
-        {
-          id: "3",
-          content: "피자 먹고 싶어요! 🍕",
-          author: "딸",
-          date: "2024-12-12",
-        },
-      ],
-    },
-  ]);
+  const [posts, setPosts] = useState<Post[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [showAddForm, setShowAddForm] = useState(false);
+  
+  // 실시간 알림 훅
+  const { addNotification } = useRealtimeNotifications();
 
   const [newPost, setNewPost] = useState({
     title: "",
     content: "",
-    author: "엄마",
   });
 
-  const [showAddForm, setShowAddForm] = useState(false);
+  useEffect(() => {
+    loadPosts();
+  }, []);
 
-  const addPost = () => {
-    if (newPost.title && newPost.content) {
-      const post: Post = {
-        id: Date.now().toString(),
-        ...newPost,
-        date: new Date().toISOString().split('T')[0],
-        likes: 0,
-        comments: [],
-      };
-      setPosts([post, ...posts]);
-      setNewPost({ title: "", content: "", author: "엄마" });
-      setShowAddForm(false);
+  const loadPosts = async () => {
+    try {
+      // 현재 로그인한 사용자의 family_id 가져오기
+      const currentUser = JSON.parse(localStorage.getItem('currentUser') || '{}');
+      const family_id = currentUser.family_id || 1;
+      
+      const postsData = await postsAPI.getPosts(family_id);
+      setPosts(postsData);
+      setIsLoading(false);
+    } catch (error) {
+      addNotification('error', '게시글을 불러올 수 없습니다.');
+      setIsLoading(false);
     }
   };
 
-  const likePost = (id: string) => {
-    setPosts(posts.map(post => 
-      post.id === id ? { ...post, likes: post.likes + 1 } : post
-    ));
+  const createPost = async () => {
+    try {
+      if (!newPost.title.trim() || !newPost.content.trim()) {
+        alert("제목과 내용을 입력하세요.");
+        return;
+      }
+      const token = localStorage.getItem('access_token');
+      if (!token) {
+        alert("로그인이 필요합니다. 로그인 후 다시 시도하세요.");
+        return;
+      }
+      
+      // 현재 로그인한 사용자의 family_id 가져오기
+      const currentUser = JSON.parse(localStorage.getItem('currentUser') || '{}');
+      const family_id = currentUser.family_id || 1;
+      
+      await postsAPI.createPost({
+        title: newPost.title,
+        content: newPost.content,
+        family_id: family_id,
+      });
+      
+      // 서버에서 최신 데이터를 다시 로드
+      await loadPosts();
+      setNewPost({ title: "", content: "" });
+      setShowAddForm(false);
+      alert("게시글이 등록되었습니다.");
+    } catch (error) {
+      addNotification('error', error instanceof Error ? error.message : "게시글 생성에 실패했습니다.");
+    }
   };
 
-  const deletePost = (id: string) => {
-    setPosts(posts.filter(post => post.id !== id));
+  const deletePost = async (id: number) => {
+    try {
+      await postsAPI.deletePost(id);
+      // 서버에서 최신 데이터를 다시 로드
+      await loadPosts();
+    } catch (error) {
+      addNotification('error', '게시글 삭제에 실패했습니다.');
+    }
   };
 
-  const addComment = (postId: string, content: string, author: string) => {
-    const comment: Comment = {
-      id: Date.now().toString(),
-      content,
-      author,
-      date: new Date().toISOString().split('T')[0],
-    };
-    
-    setPosts(posts.map(post => 
-      post.id === postId 
-        ? { ...post, comments: [...post.comments, comment] }
-        : post
-    ));
+  const addComment = async (postId: number, content: string) => {
+    try {
+      await postsAPI.createComment(postId, { content });
+      // 서버에서 최신 데이터를 다시 로드
+      await loadPosts();
+    } catch (error) {
+      addNotification('error', '댓글 생성에 실패했습니다.');
+    }
   };
 
   return (
@@ -143,16 +122,6 @@ export default function Board() {
                 onChange={(e) => setNewPost({ ...newPost, title: e.target.value })}
                 className="w-full border border-gray-300 rounded-lg px-4 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500"
               />
-              <select
-                value={newPost.author}
-                onChange={(e) => setNewPost({ ...newPost, author: e.target.value })}
-                className="border border-gray-300 rounded-lg px-4 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500"
-              >
-                <option value="아빠">아빠</option>
-                <option value="엄마">엄마</option>
-                <option value="아들">아들</option>
-                <option value="딸">딸</option>
-              </select>
               <textarea
                 placeholder="내용을 입력하세요..."
                 value={newPost.content}
@@ -161,7 +130,7 @@ export default function Board() {
                 rows={5}
               />
               <button
-                onClick={addPost}
+                onClick={createPost}
                 className="bg-green-600 text-white px-6 py-2 rounded-lg hover:bg-green-700 transition-colors"
               >
                 글 작성
@@ -170,13 +139,12 @@ export default function Board() {
           </div>
         )}
 
-        {/* 게시글 목록 */}
+                {/* 게시글 목록 */}
         <div className="space-y-6">
           {posts.map((post) => (
-            <PostCard 
-              key={post.id} 
-              post={post} 
-              onLike={likePost}
+            <PostCard
+              key={post.id}
+              post={post}
               onDelete={deletePost}
               onAddComment={addComment}
             />
@@ -197,21 +165,19 @@ export default function Board() {
 
 function PostCard({ 
   post, 
-  onLike, 
   onDelete, 
   onAddComment 
 }: { 
   post: Post; 
-  onLike: (id: string) => void; 
-  onDelete: (id: string) => void;
-  onAddComment: (postId: string, content: string, author: string) => void;
+  onDelete: (id: number) => void;
+  onAddComment: (postId: number, content: string) => void;
 }) {
-  const [showComments, setShowComments] = useState(false);
+  const [showComments] = useState(false);
   const [newComment, setNewComment] = useState({ content: "", author: "엄마" });
 
   const handleAddComment = () => {
     if (newComment.content.trim()) {
-      onAddComment(post.id, newComment.content, newComment.author);
+      onAddComment(post.id, newComment.content);
       setNewComment({ content: "", author: "엄마" });
     }
   };
@@ -224,24 +190,10 @@ function PostCard({
           <p className="text-gray-600 mb-4 whitespace-pre-wrap">{post.content}</p>
           <div className="flex items-center justify-between text-sm text-gray-500">
             <div className="flex items-center space-x-4">
-              <span>👤 {post.author}</span>
-              <span>📅 {new Date(post.date).toLocaleDateString('ko-KR')}</span>
+              <span>👤 {post.creator_name ?? '익명'}</span>
+              <span>📅 {new Date(post.created_at).toLocaleDateString('ko-KR')}</span>
             </div>
             <div className="flex items-center space-x-2">
-              <button
-                onClick={() => onLike(post.id)}
-                className="flex items-center space-x-1 text-blue-600 hover:text-blue-800"
-              >
-                <span>❤️</span>
-                <span>{post.likes}</span>
-              </button>
-              <button
-                onClick={() => setShowComments(!showComments)}
-                className="flex items-center space-x-1 text-gray-600 hover:text-gray-800"
-              >
-                <span>💬</span>
-                <span>{post.comments.length}</span>
-              </button>
               <button
                 onClick={() => onDelete(post.id)}
                 className="text-red-500 hover:text-red-700"
@@ -256,18 +208,18 @@ function PostCard({
       {/* 댓글 섹션 */}
       {showComments && (
         <div className="border-t border-gray-200 pt-4 mt-4">
-          <h4 className="font-semibold text-gray-800 mb-4">댓글 ({post.comments.length})</h4>
+          <h4 className="font-semibold text-gray-800 mb-4">댓글 ({post.comments?.length ?? 0})</h4>
           
           {/* 댓글 목록 */}
           <div className="space-y-3 mb-4">
-            {post.comments.map((comment) => (
+            {post.comments?.map((comment) => (
               <div key={comment.id} className="bg-gray-50 rounded-lg p-3">
                 <div className="flex items-start justify-between">
                   <div className="flex-1">
                     <p className="text-gray-800 mb-1">{comment.content}</p>
                     <div className="flex items-center space-x-2 text-xs text-gray-500">
-                      <span>👤 {comment.author}</span>
-                      <span>📅 {new Date(comment.date).toLocaleDateString('ko-KR')}</span>
+                      <span>👤 {comment.creator_name ?? '익명'}</span>
+                      <span>📅 {new Date(comment.created_at).toLocaleDateString('ko-KR')}</span>
                     </div>
                   </div>
                 </div>

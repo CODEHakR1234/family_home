@@ -3,6 +3,7 @@
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
+import { authAPI } from "@/lib/api";
 
 export default function Register() {
   const [formData, setFormData] = useState({
@@ -51,32 +52,46 @@ export default function Register() {
     }
 
     try {
-      const response = await fetch('/api/users', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          username: formData.username,
-          password: formData.password,
-          familyName: formData.familyName,
-          email: formData.email,
-        }),
+      const response = await authAPI.register({
+        username: formData.username,
+        password: formData.password,
+        family_name: formData.familyName,
+        email: formData.email,
       });
-
-      const data = await response.json();
-
-      if (response.ok) {
-        // 회원가입 성공 - 자동 로그인
-        localStorage.setItem("isLoggedIn", "true");
-        localStorage.setItem("currentUser", JSON.stringify(data));
-        router.push("/");
+      
+      // 회원가입 성공 후 가족 상태 표시
+      const familyStatus = response.data.family_status;
+      const familyMessage = response.data.family_message;
+      
+      // 가족 상태에 따른 메시지 표시
+      if (familyStatus === "existing") {
+        setError(`✅ ${familyMessage} 자동 로그인을 진행합니다...`);
       } else {
-        // 회원가입 실패
-        setError(data.error || "회원가입에 실패했습니다.");
+        setError(`🎉 ${familyMessage} 자동 로그인을 진행합니다...`);
+      }
+      
+      // 자동 로그인 시도
+      try {
+        const loginResponse = await authAPI.login(formData.username, formData.password);
+        
+        // 로그인 성공
+        localStorage.setItem("isLoggedIn", "true");
+        localStorage.setItem("access_token", loginResponse.access_token);
+        localStorage.setItem("currentUser", JSON.stringify(loginResponse.user));
+        
+        // 잠시 후 홈으로 이동
+        setTimeout(() => {
+          router.push("/");
+        }, 2000);
+      } catch (loginError) {
+        // 자동 로그인 실패 시 로그인 페이지로 이동
+        setError("회원가입은 성공했지만 자동 로그인에 실패했습니다. 로그인해주세요.");
+        setTimeout(() => {
+          router.push("/login");
+        }, 3000);
       }
     } catch (error) {
-      setError("서버 연결에 실패했습니다.");
+      setError(error instanceof Error ? error.message : "회원가입에 실패했습니다.");
     } finally {
       setIsLoading(false);
     }

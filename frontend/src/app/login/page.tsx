@@ -3,7 +3,7 @@
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { authAPI, User } from "@/lib/api";
+import { authAPI } from "@/lib/api";
 
 export default function Login() {
   const [username, setUsername] = useState("");

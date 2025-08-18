@@ -5,6 +5,7 @@ import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 
 import { User } from "@/lib/api";
+import RealtimeDashboard from "@/components/RealtimeDashboard";
 
 export default function Home() {
   const [user, setUser] = useState<User | null>(null);
@@ -61,7 +62,7 @@ export default function Home() {
             <div className="flex items-center space-x-4">
               <div className="text-right">
                 <p className="text-sm text-gray-600">안녕하세요, {user?.username}님!</p>
-                <p className="text-xs text-gray-500">{user?.familyName} 가족</p>
+                <p className="text-xs text-gray-500">{user?.family_name} 가족</p>
               </div>
               <div className="flex items-center space-x-2">
                 <Link
@@ -107,17 +108,7 @@ export default function Home() {
             </div>
           </Link>
 
-          <Link href="/todo" className="group">
-            <div className="bg-white rounded-xl shadow-lg p-6 hover:shadow-xl transition-all duration-300 transform hover:-translate-y-2 border border-gray-100">
-              <div className="text-4xl mb-4">✅</div>
-              <h3 className="text-xl font-semibold text-gray-800 mb-2 group-hover:text-blue-600 transition-colors">
-                TODO 리스트
-              </h3>
-              <p className="text-gray-600 text-sm">
-                가족의 할 일들을 체계적으로 관리하세요
-              </p>
-            </div>
-          </Link>
+
 
           <Link href="/board" className="group">
             <div className="bg-white rounded-xl shadow-lg p-6 hover:shadow-xl transition-all duration-300 transform hover:-translate-y-2 border border-gray-100">
@@ -146,17 +137,7 @@ export default function Home() {
             </div>
           </Link>
 
-          <Link href="/shopping" className="group">
-            <div className="bg-white rounded-xl shadow-lg p-6 hover:shadow-xl transition-all duration-300 transform hover:-translate-y-2 border border-gray-100">
-              <div className="text-4xl mb-4">🛒</div>
-              <h3 className="text-xl font-semibold text-gray-800 mb-2 group-hover:text-blue-600 transition-colors">
-                장보기 리스트
-              </h3>
-              <p className="text-gray-600 text-sm">
-                함께 쇼핑 리스트를 관리하세요
-              </p>
-            </div>
-          </Link>
+          {/* 장보기 기능 제거 */}
 
           <Link href="/restaurants" className="group">
             <div className="bg-white rounded-xl shadow-lg p-6 hover:shadow-xl transition-all duration-300 transform hover:-translate-y-2 border border-gray-100">
@@ -169,6 +150,11 @@ export default function Home() {
               </p>
             </div>
           </Link>
+        </div>
+
+        {/* 실시간 대시보드 */}
+        <div className="mb-12">
+          <RealtimeDashboard />
         </div>
 
         {/* 하단 메시지 */}

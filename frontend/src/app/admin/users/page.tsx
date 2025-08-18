@@ -39,7 +39,7 @@ export default function UserManagement() {
       } else {
         setError("사용자 목록을 불러오는데 실패했습니다.");
       }
-    } catch (error) {
+    } catch {
       setError("서버 연결에 실패했습니다.");
     } finally {
       setIsLoading(false);
@@ -62,7 +62,7 @@ export default function UserManagement() {
       } else {
         setError("사용자 삭제에 실패했습니다.");
       }
-    } catch (error) {
+    } catch {
       setError("서버 연결에 실패했습니다.");
     }
   };
@@ -83,7 +83,7 @@ export default function UserManagement() {
       } else {
         setError("역할 변경에 실패했습니다.");
       }
-    } catch (error) {
+    } catch {
       setError("서버 연결에 실패했습니다.");
     }
   };

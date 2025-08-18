@@ -1,6 +1,7 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
+from app.utils.middleware import LoggingMiddleware
 import os
 
 # FastAPI 앱 생성
@@ -11,6 +12,9 @@ app = FastAPI(
     docs_url="/docs",
     redoc_url="/redoc"
 )
+
+# 로깅 미들웨어 추가
+app.add_middleware(LoggingMiddleware)
 
 # CORS 설정 (프론트엔드에서 접근 허용)
 app.add_middleware(
@@ -33,6 +37,10 @@ app.add_middleware(
 # 정적 파일 서빙 (이미지 등)
 if os.path.exists("static"):
     app.mount("/static", StaticFiles(directory="static"), name="static")
+
+# 업로드된 파일 서빙
+if os.path.exists("uploads"):
+    app.mount("/uploads", StaticFiles(directory="uploads"), name="uploads")
 
 # 루트 엔드포인트
 @app.get("/")
@@ -60,20 +68,28 @@ async def api_info():
             "auth": "/api/auth",
             "users": "/api/users", 
             "events": "/api/events",
-            "todos": "/api/todos",
             "posts": "/api/posts",
-            "shopping": "/api/shopping",
             "restaurants": "/api/restaurants",
-            "admin": "/api/admin"
+
+            "albums": "/api/albums",
+            "admin": "/api/admin",
+            "profile": "/api/profile",
+            "health": "/api/health"
         }
     }
 
 # 라우터들 등록
-from app.routers import auth, users, admin
+from app.routers import auth, users, admin, profile, events, posts, restaurants, albums, health
 
 app.include_router(auth.router, prefix="/api/auth", tags=["인증"])
 app.include_router(users.router, prefix="/api/users", tags=["사용자"])
 app.include_router(admin.router, prefix="/api/admin", tags=["관리자"])
+app.include_router(profile.router, prefix="/api/profile", tags=["프로필"])
+app.include_router(events.router, prefix="/api", tags=["일정"])
+app.include_router(posts.router, prefix="/api", tags=["게시판"])
+app.include_router(restaurants.router, prefix="/api", tags=["맛집"])
+app.include_router(albums.router, prefix="/api", tags=["앨범"])
+app.include_router(health.router, prefix="/api", tags=["시스템"])
 
 if __name__ == "__main__":
     import uvicorn

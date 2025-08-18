@@ -1,117 +1,87 @@
 from fastapi import APIRouter, Depends, HTTPException, status
-from fastapi.security import OAuth2PasswordBearer, OAuth2PasswordRequestForm
+from fastapi.security import OAuth2PasswordRequestForm
 from sqlalchemy.orm import Session
-from passlib.context import CryptContext
-from jose import JWTError, jwt
-from datetime import datetime, timedelta
-from typing import Optional
-import os
+from datetime import timedelta
 
 from app.database.connection import get_db
 from app.models.user import User, UserCreate, UserLogin, Token, UserResponse
+from app.models.family import Family
+from app.utils.auth import (
+    get_password_hash, verify_password, create_access_token, 
+    authenticate_user, get_current_user, get_current_admin_user,
+    ACCESS_TOKEN_EXPIRE_MINUTES
+)
+from app.utils.responses import success_response, error_response
+from app.utils.exceptions import ValidationError, AuthenticationError, AuthorizationError
 
 router = APIRouter()
 
-# 비밀번호 해싱
-pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
-
-# JWT 설정
-SECRET_KEY = os.getenv("SECRET_KEY", "your-secret-key-here")
-ALGORITHM = "HS256"
-ACCESS_TOKEN_EXPIRE_MINUTES = 30
-
-# OAuth2 스키마
-oauth2_scheme = OAuth2PasswordBearer(tokenUrl="token")
-
-# 비밀번호 해싱 함수
-def get_password_hash(password: str):
-    return pwd_context.hash(password)
-
-# 비밀번호 검증 함수
-def verify_password(plain_password: str, hashed_password: str):
-    return pwd_context.verify(plain_password, hashed_password)
-
-# JWT 토큰 생성
-def create_access_token(data: dict, expires_delta: Optional[timedelta] = None):
-    to_encode = data.copy()
-    if expires_delta:
-        expire = datetime.utcnow() + expires_delta
-    else:
-        expire = datetime.utcnow() + timedelta(minutes=15)
-    to_encode.update({"exp": expire})
-    encoded_jwt = jwt.encode(to_encode, SECRET_KEY, algorithm=ALGORITHM)
-    return encoded_jwt
-
-# 사용자 인증
-def authenticate_user(db: Session, username: str, password: str):
-    user = db.query(User).filter(User.username == username).first()
-    if not user:
-        return False
-    if not verify_password(password, user.hashed_password):
-        return False
-    return user
-
-# 현재 사용자 가져오기
-async def get_current_user(token: str = Depends(oauth2_scheme), db: Session = Depends(get_db)):
-    credentials_exception = HTTPException(
-        status_code=status.HTTP_401_UNAUTHORIZED,
-        detail="Could not validate credentials",
-        headers={"WWW-Authenticate": "Bearer"},
-    )
-    try:
-        payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
-        username: str = payload.get("sub")
-        if username is None:
-            raise credentials_exception
-    except JWTError:
-        raise credentials_exception
-    user = db.query(User).filter(User.username == username).first()
-    if user is None:
-        raise credentials_exception
-    return user
-
-# 관리자 권한 확인
-async def get_current_admin_user(current_user: User = Depends(get_current_user)):
-    if current_user.role != "admin":
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Not enough permissions"
-        )
-    return current_user
-
 # 회원가입
-@router.post("/register", response_model=UserResponse)
+@router.post("/register")
 def register(user: UserCreate, db: Session = Depends(get_db)):
-    # 중복 사용자 확인
-    db_user = db.query(User).filter(User.username == user.username).first()
-    if db_user:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Username already registered"
-        )
-    
-    # 이메일 중복 확인
-    if user.email:
-        db_user = db.query(User).filter(User.email == user.email).first()
+    try:
+        # 중복 사용자 확인
+        db_user = db.query(User).filter(User.username == user.username).first()
         if db_user:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Email already registered"
+            raise ValidationError("이미 등록된 사용자명입니다")
+        
+        # 이메일 중복 확인
+        if user.email:
+            db_user = db.query(User).filter(User.email == user.email).first()
+            if db_user:
+                raise ValidationError("이미 등록된 이메일입니다")
+        
+        # 기존 가족 그룹이 있는지 확인
+        existing_family = db.query(Family).filter(Family.name == user.family_name).first()
+        
+        if existing_family:
+            # 기존 가족 그룹에 추가
+            family_id = existing_family.id
+            family_status = "existing"  # 기존 가족에 추가됨
+            family_message = f"기존 '{user.family_name}' 가족 그룹에 가입되었습니다"
+        else:
+            # 새로운 가족 그룹 생성
+            new_family = Family(
+                name=user.family_name,  # 사용자가 입력한 가족명
+                description=f"{user.family_name} 가족 그룹"
             )
-    
-    # 새 사용자 생성
-    hashed_password = get_password_hash(user.password)
-    db_user = User(
-        username=user.username,
-        email=user.email,
-        hashed_password=hashed_password,
-        family_name=user.family_name,
-        role=user.role
-    )
-    db.add(db_user)
-    db.commit()
-    db.refresh(db_user)
-    return db_user
+            db.add(new_family)
+            db.commit()
+            db.refresh(new_family)
+            family_id = new_family.id
+            family_status = "new"  # 새로운 가족 그룹 생성됨
+            family_message = f"새로운 '{user.family_name}' 가족 그룹이 생성되었습니다"
+
+        # 새 사용자 생성
+        hashed_password = get_password_hash(user.password)
+        db_user = User(
+            username=user.username,
+            email=user.email,
+            hashed_password=hashed_password,
+            family_name=user.family_name,
+            role=user.role,
+            family_id=family_id,  # 기존 또는 새로 생성된 가족 ID
+        )
+        db.add(db_user)
+        db.commit()
+        db.refresh(db_user)
+        
+        # 사용자 정보를 Pydantic 모델로 직렬화하여 반환
+        user_response = UserResponse.from_orm(db_user)
+        
+        # 가족 상태 정보를 포함한 응답
+        response_data = {
+            "user": user_response,
+            "family_status": family_status,
+            "family_message": family_message,
+            "family_id": family_id
+        }
+        
+        return success_response(response_data, "사용자가 성공적으로 등록되었습니다")
+        
+    except Exception as e:
+        db.rollback()
+        raise e
 
 # 로그인
 @router.post("/login", response_model=Token)
@@ -131,11 +101,23 @@ def login(form_data: OAuth2PasswordRequestForm = Depends(), db: Session = Depend
             detail="Please use admin login endpoint"
         )
     
+    # family_id가 없으면 에러 (회원가입 시 이미 설정되어야 함)
+    if user.family_id is None:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="사용자 정보에 가족 그룹이 설정되지 않았습니다"
+        )
+    
     access_token_expires = timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
     access_token = create_access_token(
         data={"sub": user.username}, expires_delta=access_token_expires
     )
-    return {"access_token": access_token, "token_type": "bearer", "user": user}
+    
+    # 사용자 정보를 Pydantic 모델로 직렬화
+    from app.models.user import UserResponse
+    user_response = UserResponse.from_orm(user)
+    
+    return {"access_token": access_token, "token_type": "bearer", "user": user_response}
 
 # 관리자 로그인
 @router.post("/admin-login", response_model=Token)
@@ -155,11 +137,22 @@ def admin_login(form_data: OAuth2PasswordRequestForm = Depends(), db: Session = 
             detail="Admin privileges required"
         )
     
+    # family_id가 없으면 에러 (회원가입 시 이미 설정되어야 함)
+    if user.family_id is None:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="사용자 정보에 가족 그룹이 설정되지 않았습니다"
+        )
+    
     access_token_expires = timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
     access_token = create_access_token(
         data={"sub": user.username}, expires_delta=access_token_expires
     )
-    return {"access_token": access_token, "token_type": "bearer", "user": user}
+    
+    # 사용자 정보를 Pydantic 모델로 직렬화
+    user_response = UserResponse.from_orm(user)
+    
+    return {"access_token": access_token, "token_type": "bearer", "user": user_response}
 
 # 현재 사용자 정보
 @router.get("/me", response_model=UserResponse)

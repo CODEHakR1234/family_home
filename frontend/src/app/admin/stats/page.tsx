@@ -3,6 +3,8 @@
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
+import { useRealtimeData, useRealtimeNotifications } from '@/lib/hooks';
+import { adminAPI } from '@/lib/api';
 
 interface SystemStats {
   totalUsers: number;
@@ -17,10 +19,12 @@ interface SystemStats {
 }
 
 export default function SystemStats() {
-  const [stats, setStats] = useState<SystemStats | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
-  const [error, setError] = useState("");
+  const [error] = useState("");
   const router = useRouter();
+  
+  // 실시간 데이터 훅
+  const { addNotification } = useRealtimeNotifications();
+  const stats = useRealtimeData(() => adminAPI.getStats(), [], 5000); // 5초마다 새로고침
 
   useEffect(() => {
     // 관리자 로그인 상태 확인
@@ -29,27 +33,9 @@ export default function SystemStats() {
       router.push("/admin-login");
       return;
     }
-
-    fetchStats();
   }, [router]);
 
-  const fetchStats = async () => {
-    try {
-      const response = await fetch('/api/admin/stats');
-      if (response.ok) {
-        const data = await response.json();
-        setStats(data.stats);
-      } else {
-        setError("통계 데이터를 불러오는데 실패했습니다.");
-      }
-    } catch (error) {
-      setError("서버 연결에 실패했습니다.");
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
-  if (isLoading) {
+  if (stats.loading) {
     return (
       <main className="min-h-screen bg-gradient-to-br from-red-50 to-orange-50 flex items-center justify-center">
         <div className="text-center">
@@ -75,6 +61,15 @@ export default function SystemStats() {
               </p>
             </div>
             <div className="flex items-center space-x-2">
+              <button
+                onClick={() => {
+                  stats.refresh();
+                  addNotification('info', '통계 데이터가 새로고침되었습니다.');
+                }}
+                className="bg-green-600 text-white px-4 py-2 rounded-lg hover:bg-green-700 transition-colors text-sm"
+              >
+                새로고침
+              </button>
               <Link
                 href="/admin"
                 className="bg-gray-600 text-white px-4 py-2 rounded-lg hover:bg-gray-700 transition-colors text-sm"
@@ -97,7 +92,7 @@ export default function SystemStats() {
           </div>
         )}
 
-        {stats && (
+        {stats.data?.stats && (
           <>
             {/* 주요 통계 카드 */}
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
@@ -106,7 +101,7 @@ export default function SystemStats() {
                   <div className="text-3xl mr-4">👥</div>
                   <div>
                     <p className="text-gray-600 text-sm">총 사용자</p>
-                    <p className="text-2xl font-bold text-blue-600">{stats.totalUsers}명</p>
+                    <p className="text-2xl font-bold text-blue-600">{stats.data.stats.totalUsers}명</p>
                   </div>
                 </div>
               </div>
@@ -116,7 +111,7 @@ export default function SystemStats() {
                   <div className="text-3xl mr-4">👨‍👩‍👧‍👦</div>
                   <div>
                     <p className="text-gray-600 text-sm">가족 수</p>
-                    <p className="text-2xl font-bold text-green-600">{stats.totalFamilies}개</p>
+                    <p className="text-2xl font-bold text-green-600">{stats.data.stats.totalFamilies}개</p>
                   </div>
                 </div>
               </div>
@@ -126,7 +121,7 @@ export default function SystemStats() {
                   <div className="text-3xl mr-4">🔐</div>
                   <div>
                     <p className="text-gray-600 text-sm">관리자</p>
-                    <p className="text-2xl font-bold text-red-600">{stats.adminUsers}명</p>
+                    <p className="text-2xl font-bold text-red-600">{stats.data.stats.adminUsers}명</p>
                   </div>
                 </div>
               </div>
@@ -136,7 +131,7 @@ export default function SystemStats() {
                   <div className="text-3xl mr-4">📈</div>
                   <div>
                     <p className="text-gray-600 text-sm">일반 사용자</p>
-                    <p className="text-2xl font-bold text-purple-600">{stats.regularUsers}명</p>
+                    <p className="text-2xl font-bold text-purple-600">{stats.data.stats.regularUsers}명</p>
                   </div>
                 </div>
               </div>
@@ -149,21 +144,21 @@ export default function SystemStats() {
                 <div className="space-y-3">
                   <div className="flex justify-between items-center">
                     <span className="text-gray-600">서버 상태</span>
-                    <span className={`font-medium ${stats.serverStatus === '정상' ? 'text-green-600' : 'text-red-600'}`}>
-                      {stats.serverStatus}
+                    <span className={`font-medium ${stats.data.stats.serverStatus === '정상' ? 'text-green-600' : 'text-red-600'}`}>
+                      {stats.data.stats.serverStatus}
                     </span>
                   </div>
                   <div className="flex justify-between items-center">
                     <span className="text-gray-600">시스템 가동시간</span>
-                    <span className="text-gray-800 font-medium">{stats.systemUptime}</span>
+                    <span className="text-gray-800 font-medium">{stats.data.stats.systemUptime}</span>
                   </div>
                   <div className="flex justify-between items-center">
                     <span className="text-gray-600">메모리 사용량</span>
-                    <span className="text-gray-800 font-medium">{stats.memoryUsage}</span>
+                    <span className="text-gray-800 font-medium">{stats.data.stats.memoryUsage}</span>
                   </div>
                   <div className="flex justify-between items-center">
                     <span className="text-gray-600">디스크 사용량</span>
-                    <span className="text-gray-800 font-medium">{stats.diskUsage}</span>
+                    <span className="text-gray-800 font-medium">{stats.data.stats.diskUsage}</span>
                   </div>
                 </div>
               </div>
@@ -173,7 +168,7 @@ export default function SystemStats() {
                 <div className="space-y-3">
                   <div className="flex justify-between items-center">
                     <span className="text-gray-600">마지막 백업</span>
-                    <span className="text-gray-800 font-medium">{stats.lastBackup}</span>
+                    <span className="text-gray-800 font-medium">{stats.data.stats.lastBackup}</span>
                   </div>
                   <div className="flex justify-between items-center">
                     <span className="text-gray-600">백업 상태</span>
@@ -204,10 +199,10 @@ export default function SystemStats() {
                         <div className="w-32 bg-gray-200 rounded-full h-2 mr-3">
                           <div 
                             className="bg-green-600 h-2 rounded-full" 
-                            style={{ width: `${(stats.regularUsers / stats.totalUsers) * 100}%` }}
+                            style={{ width: `${(stats.data.stats.regularUsers / stats.data.stats.totalUsers) * 100}%` }}
                           ></div>
                         </div>
-                        <span className="text-sm font-medium">{Math.round((stats.regularUsers / stats.totalUsers) * 100)}%</span>
+                        <span className="text-sm font-medium">{Math.round((stats.data.stats.regularUsers / stats.data.stats.totalUsers) * 100)}%</span>
                       </div>
                     </div>
                     <div className="flex items-center justify-between">
@@ -216,10 +211,10 @@ export default function SystemStats() {
                         <div className="w-32 bg-gray-200 rounded-full h-2 mr-3">
                           <div 
                             className="bg-red-600 h-2 rounded-full" 
-                            style={{ width: `${(stats.adminUsers / stats.totalUsers) * 100}%` }}
+                            style={{ width: `${(stats.data.stats.adminUsers / stats.data.stats.totalUsers) * 100}%` }}
                           ></div>
                         </div>
-                        <span className="text-sm font-medium">{Math.round((stats.adminUsers / stats.totalUsers) * 100)}%</span>
+                        <span className="text-sm font-medium">{Math.round((stats.data.stats.adminUsers / stats.data.stats.totalUsers) * 100)}%</span>
                       </div>
                     </div>
                   </div>
@@ -233,10 +228,10 @@ export default function SystemStats() {
                         <div className="w-32 bg-gray-200 rounded-full h-2 mr-3">
                           <div 
                             className="bg-blue-600 h-2 rounded-full" 
-                            style={{ width: `${(stats.totalFamilies / Math.max(stats.totalUsers, 1)) * 100}%` }}
+                            style={{ width: `${(stats.data.stats.totalFamilies / Math.max(stats.data.stats.totalUsers, 1)) * 100}%` }}
                           ></div>
                         </div>
-                        <span className="text-sm font-medium">{stats.totalFamilies}개</span>
+                        <span className="text-sm font-medium">{stats.data.stats.totalFamilies}개</span>
                       </div>
                     </div>
                   </div>

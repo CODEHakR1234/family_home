@@ -1,122 +1,125 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import Link from "next/link";
-
-interface Restaurant {
-  id: string;
-  name: string;
-  category: string;
-  address: string;
-  phone: string;
-  rating: number;
-  priceRange: "저렴" | "보통" | "고급";
-  description: string;
-  addedBy: string;
-  addedAt: string;
-  favorite: boolean;
-  visited: boolean;
-  notes: string;
-}
+import { restaurantsAPI, type Restaurant } from "@/lib/api";
+import { useRealtimeNotifications } from '@/lib/hooks';
 
 export default function Restaurants() {
-  const [restaurants, setRestaurants] = useState<Restaurant[]>([
-    {
-      id: "1",
-      name: "맛있는 피자집",
-      category: "피자",
-      address: "서울시 강남구 테헤란로 123",
-      phone: "02-1234-5678",
-      rating: 4.5,
-      priceRange: "보통",
-      description: "정말 맛있는 피자를 파는 곳입니다. 가족들이 모두 좋아해요!",
-      addedBy: "엄마",
-      addedAt: "2024-12-10",
-      favorite: true,
-      visited: true,
-      notes: "치즈 피자와 페퍼로니 피자가 최고!"
-    },
-    {
-      id: "2",
-      name: "신선한 회집",
-      category: "회/초밥",
-      address: "서울시 마포구 홍대로 456",
-      phone: "02-2345-6789",
-      rating: 4.8,
-      priceRange: "고급",
-      description: "신선한 회와 초밥을 즐길 수 있는 곳입니다.",
-      addedBy: "아빠",
-      addedAt: "2024-12-08",
-      favorite: false,
-      visited: false,
-      notes: "연어 초밥이 정말 맛있어요!"
-    },
-  ]);
+  const [restaurants, setRestaurants] = useState<Restaurant[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [showAddForm, setShowAddForm] = useState(false);
+  const [filter, setFilter] = useState("all");
+  const [sortBy, setSortBy] = useState("rating");
+  
+  // 실시간 알림 훅
+  const { addNotification } = useRealtimeNotifications();
 
   const [newRestaurant, setNewRestaurant] = useState({
     name: "",
-    category: "한식",
+    category: "KOREAN" as "KOREAN" | "CHINESE" | "JAPANESE" | "WESTERN" | "CAFE" | "DESSERT" | "OTHER",
     address: "",
     phone: "",
     rating: 5,
-    priceRange: "보통" as "저렴" | "보통" | "고급",
+    price_range: "MEDIUM" as "LOW" | "MEDIUM" | "HIGH" | "LUXURY",
     description: "",
     notes: "",
   });
 
-  const [showAddForm, setShowAddForm] = useState(false);
-  const [filter, setFilter] = useState("all");
-  const [sortBy, setSortBy] = useState("rating");
-
   const categories = [
-    "한식", "중식", "일식", "양식", "피자", "햄버거", "회/초밥", 
-    "치킨", "분식", "카페", "디저트", "기타"
+    { value: "KOREAN", label: "한식" },
+    { value: "CHINESE", label: "중식" },
+    { value: "JAPANESE", label: "일식" },
+    { value: "WESTERN", label: "양식" },
+    { value: "CAFE", label: "카페" },
+    { value: "DESSERT", label: "디저트" },
+    { value: "OTHER", label: "기타" }
   ];
 
-  const addRestaurant = () => {
-    if (newRestaurant.name && newRestaurant.address) {
-      const restaurant: Restaurant = {
-        id: Date.now().toString(),
-        ...newRestaurant,
-        addedBy: "엄마", // 실제로는 로그인한 사용자
-        addedAt: new Date().toISOString().split('T')[0],
-        favorite: false,
-        visited: false,
-      };
-      setRestaurants([...restaurants, restaurant]);
-      setNewRestaurant({
-        name: "", category: "한식", address: "", phone: "", 
-        rating: 5, priceRange: "보통", description: "", notes: ""
-      });
-      setShowAddForm(false);
+  useEffect(() => {
+    loadRestaurants();
+  }, []);
+
+  const loadRestaurants = async () => {
+    try {
+      // 현재 로그인한 사용자의 family_id 가져오기
+      const currentUser = JSON.parse(localStorage.getItem('currentUser') || '{}');
+      const family_id = currentUser.family_id || 1;
+      
+      const restaurantsData = await restaurantsAPI.getRestaurants({ family_id: family_id });
+      setRestaurants(restaurantsData);
+      setIsLoading(false);
+    } catch (error) {
+      addNotification('error', '맛집 정보를 불러올 수 없습니다.');
+      setIsLoading(false);
     }
   };
 
-  const toggleFavorite = (id: string) => {
-    setRestaurants(restaurants.map(restaurant =>
-      restaurant.id === id 
-        ? { ...restaurant, favorite: !restaurant.favorite }
-        : restaurant
-    ));
+  const createRestaurant = async () => {
+    try {
+      if (!newRestaurant.name.trim() || !newRestaurant.address.trim()) return;
+      
+      // 현재 로그인한 사용자의 family_id 가져오기
+      const currentUser = JSON.parse(localStorage.getItem('currentUser') || '{}');
+      const family_id = currentUser.family_id || 1;
+      
+      await restaurantsAPI.createRestaurant({
+        name: newRestaurant.name,
+        category: newRestaurant.category,
+        address: newRestaurant.address,
+        phone: newRestaurant.phone,
+        rating: newRestaurant.rating,
+        price_range: newRestaurant.price_range,
+        description: newRestaurant.description,
+        notes: newRestaurant.notes,
+        family_id: family_id,
+      });
+      
+      // 서버에서 최신 데이터를 다시 로드
+      await loadRestaurants();
+      setNewRestaurant({
+        name: "", category: "KOREAN", address: "", phone: "", 
+        rating: 5, price_range: "MEDIUM", description: "", notes: ""
+      });
+      setShowAddForm(false);
+    } catch (error) {
+      addNotification('error', '맛집 정보 생성에 실패했습니다.');
+    }
   };
 
-  const toggleVisited = (id: string) => {
-    setRestaurants(restaurants.map(restaurant =>
-      restaurant.id === id 
-        ? { ...restaurant, visited: !restaurant.visited }
-        : restaurant
-    ));
+  const toggleFavorite = async (id: number) => {
+    try {
+      await restaurantsAPI.updateRestaurant(id, { favorite: !restaurants.find(r => r.id === id)?.favorite });
+      await loadRestaurants();
+    } catch (error) {
+      addNotification('error', '즐겨찾기 설정에 실패했습니다.');
+    }
   };
 
-  const deleteRestaurant = (id: string) => {
-    setRestaurants(restaurants.filter(restaurant => restaurant.id !== id));
+  const toggleVisited = async (id: number) => {
+    try {
+      await restaurantsAPI.updateRestaurant(id, { visited: !restaurants.find(r => r.id === id)?.visited });
+      await loadRestaurants();
+    } catch (error) {
+      addNotification('error', '방문 상태 설정에 실패했습니다.');
+    }
   };
 
-  const getPriceRangeColor = (priceRange: string) => {
+  const deleteRestaurant = async (id: number) => {
+    try {
+      await restaurantsAPI.deleteRestaurant(id);
+      await loadRestaurants();
+    } catch (error) {
+      addNotification('error', '맛집 정보 삭제에 실패했습니다.');
+    }
+  };
+
+  const getPriceRangeColor = (priceRange: Restaurant["price_range"]) => {
     switch (priceRange) {
-      case "저렴": return "bg-green-100 text-green-800";
-      case "보통": return "bg-yellow-100 text-yellow-800";
-      case "고급": return "bg-red-100 text-red-800";
+      case "LOW": return "bg-green-100 text-green-800";
+      case "MEDIUM": return "bg-yellow-100 text-yellow-800";
+      case "HIGH": return "bg-red-100 text-red-800";
+      case "LUXURY": return "bg-purple-100 text-purple-800";
       default: return "bg-gray-100 text-gray-800";
     }
   };
@@ -140,7 +143,7 @@ export default function Restaurants() {
         case "name":
           return a.name.localeCompare(b.name);
         case "addedAt":
-          return new Date(b.addedAt).getTime() - new Date(a.addedAt).getTime();
+          return new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
         default:
           return 0;
       }
@@ -148,6 +151,17 @@ export default function Restaurants() {
 
   const favoriteCount = restaurants.filter(r => r.favorite).length;
   const visitedCount = restaurants.filter(r => r.visited).length;
+
+  if (isLoading) {
+    return (
+      <main className="min-h-screen bg-gradient-to-br from-orange-50 to-red-50 flex items-center justify-center">
+        <div className="text-center">
+          <div className="text-4xl mb-4">🍽️</div>
+          <p className="text-gray-600">로딩 중...</p>
+        </div>
+      </main>
+    );
+  }
 
   return (
     <main className="min-h-screen bg-gradient-to-br from-orange-50 to-red-50 p-8">
@@ -184,11 +198,11 @@ export default function Restaurants() {
               />
               <select
                 value={newRestaurant.category}
-                onChange={(e) => setNewRestaurant({ ...newRestaurant, category: e.target.value })}
+                onChange={(e) => setNewRestaurant({ ...newRestaurant, category: e.target.value as Restaurant["category"] })}
                 className="border border-gray-300 rounded-lg px-4 py-2 focus:outline-none focus:ring-2 focus:ring-orange-500"
               >
                 {categories.map(category => (
-                  <option key={category} value={category}>{category}</option>
+                  <option key={category.value} value={category.value}>{category.label}</option>
                 ))}
               </select>
               <input
@@ -218,13 +232,14 @@ export default function Restaurants() {
                 </select>
               </div>
               <select
-                value={newRestaurant.priceRange}
-                onChange={(e) => setNewRestaurant({ ...newRestaurant, priceRange: e.target.value as "저렴" | "보통" | "고급" })}
+                value={newRestaurant.price_range}
+                onChange={(e) => setNewRestaurant({ ...newRestaurant, price_range: e.target.value as Restaurant["price_range"] })}
                 className="border border-gray-300 rounded-lg px-4 py-2 focus:outline-none focus:ring-2 focus:ring-orange-500"
               >
-                <option value="저렴">저렴</option>
-                <option value="보통">보통</option>
-                <option value="고급">고급</option>
+                <option value="LOW">저렴</option>
+                <option value="MEDIUM">보통</option>
+                <option value="HIGH">고급</option>
+                <option value="LUXURY">럭셔리</option>
               </select>
               <textarea
                 placeholder="맛집 설명"
@@ -243,7 +258,7 @@ export default function Restaurants() {
             </div>
             <div className="mt-4 flex justify-end">
               <button
-                onClick={addRestaurant}
+                onClick={createRestaurant}
                 className="bg-orange-600 text-white px-6 py-2 rounded-lg hover:bg-orange-700 transition-colors"
               >
                 추가
@@ -266,7 +281,7 @@ export default function Restaurants() {
                 <option value="visited">방문한 곳</option>
                 <option value="not-visited">방문하지 않은 곳</option>
                 {categories.map(category => (
-                  <option key={category} value={category}>{category}</option>
+                  <option key={category.value} value={category.value}>{category.label}</option>
                 ))}
               </select>
               <select
@@ -310,8 +325,8 @@ export default function Restaurants() {
                       <p className="text-sm text-gray-600 mb-2">{restaurant.address}</p>
                       <div className="flex items-center space-x-4 text-sm text-gray-600">
                         <span>{getRatingStars(restaurant.rating)} {restaurant.rating}</span>
-                        <span className={`px-2 py-1 rounded-full text-xs font-medium ${getPriceRangeColor(restaurant.priceRange)}`}>
-                          {restaurant.priceRange}
+                        <span className={`px-2 py-1 rounded-full text-xs font-medium ${getPriceRangeColor(restaurant.price_range)}`}>
+                          {restaurant.price_range}
                         </span>
                         <span className={restaurant.visited ? 'text-green-600' : 'text-gray-400'}>
                           {restaurant.visited ? '방문함' : '미방문'}
@@ -359,7 +374,7 @@ export default function Restaurants() {
                   )}
                   
                   <div className="text-xs text-gray-500">
-                    {restaurant.addedBy}님이 {restaurant.addedAt}에 추가
+                    {restaurant.creator_name ?? '익명'}님이 {new Date(restaurant.created_at).toLocaleDateString('ko-KR')}에 추가
                     {restaurant.phone && ` • 📞 ${restaurant.phone}`}
                   </div>
                 </div>
@@ -380,11 +395,11 @@ export default function Restaurants() {
             <h3 className="text-xl font-semibold text-gray-800 mb-4">카테고리별 통계</h3>
             <div className="grid grid-cols-2 md:grid-cols-6 gap-4">
               {categories.map(category => {
-                const categoryRestaurants = restaurants.filter(r => r.category === category);
+                const categoryRestaurants = restaurants.filter(r => r.category === category.value);
                 const visitedRestaurants = categoryRestaurants.filter(r => r.visited);
                 return (
-                  <div key={category} className="text-center p-3 bg-gray-50 rounded-lg">
-                    <div className="font-medium text-gray-800">{category}</div>
+                  <div key={category.value} className="text-center p-3 bg-gray-50 rounded-lg">
+                    <div className="font-medium text-gray-800">{category.label}</div>
                     <div className="text-sm text-gray-600">
                       {visitedRestaurants.length} / {categoryRestaurants.length}
                     </div>

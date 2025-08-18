@@ -3,7 +3,7 @@ from sqlalchemy.orm import Session
 from typing import List
 from app.database.connection import get_db
 from app.models.user import User, UserCreate, UserResponse, UserUpdate
-from app.routers.auth import get_current_admin_user
+from app.utils.auth import get_current_admin_user, get_password_hash
 
 router = APIRouter()
 
@@ -41,7 +41,6 @@ async def create_user(
             )
     
     # 새 사용자 생성
-    from app.routers.auth import get_password_hash
     hashed_password = get_password_hash(user.password)
     db_user = User(
         username=user.username,
@@ -93,6 +92,36 @@ async def delete_user(
             detail="User not found"
         )
     
+    # 가족 그룹 정보 저장 (삭제 후 사용)
+    family_id = db_user.family_id
+    family_name = db_user.family_name
+    
+    # 사용자 삭제
     db.delete(db_user)
     db.commit()
-    return {"message": "User deleted successfully"} 
+    
+    # 가족 그룹 확인 및 자동 삭제
+    family = db.query(Family).filter(Family.id == family_id).first()
+    if family and family.is_empty:
+        # 가족 구성원이 없으면 가족 그룹도 삭제
+        db.delete(family)
+        db.commit()
+        
+        return {
+            "message": "User and family group deleted successfully",
+            "deleted_user": {
+                "username": db_user.username,
+                "family_name": family_name
+            },
+            "family_deleted": True,
+            "family_name": family_name
+        }
+    
+    return {
+        "message": "User deleted successfully",
+        "deleted_user": {
+            "username": db_user.username,
+            "family_name": family_name
+        },
+        "family_deleted": False
+    } 

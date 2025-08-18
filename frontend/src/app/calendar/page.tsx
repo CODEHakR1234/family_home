@@ -1,67 +1,101 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import Link from "next/link";
-
-interface Event {
-  id: string;
-  title: string;
-  date: string;
-  description: string;
-  familyMember: string;
-  color: string;
-}
+import { eventsAPI, type Event } from "@/lib/api";
+import { useRealtimeNotifications } from '@/lib/hooks';
 
 export default function Calendar() {
-  const [events, setEvents] = useState<Event[]>([
-    {
-      id: "1",
-      title: "아빠 생일",
-      date: "2024-12-15",
-      description: "아빠 생일 파티 준비",
-      familyMember: "아빠",
-      color: "bg-red-500",
-    },
-    {
-      id: "2",
-      title: "가족 여행",
-      date: "2024-12-20",
-      description: "제주도 가족 여행",
-      familyMember: "전체",
-      color: "bg-blue-500",
-    },
-  ]);
+  const [events, setEvents] = useState<Event[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [showAddForm, setShowAddForm] = useState(false);
+  
+  // 실시간 알림 훅
+  const { addNotification } = useRealtimeNotifications();
 
   const [newEvent, setNewEvent] = useState({
     title: "",
-    date: "",
+    event_date: "",
     description: "",
-    familyMember: "전체",
+    color: "#3B82F6",
   });
 
-  const [showAddForm, setShowAddForm] = useState(false);
+  useEffect(() => {
+    loadEvents();
+  }, []);
 
-  const addEvent = () => {
-    if (newEvent.title && newEvent.date) {
-      const event: Event = {
-        id: Date.now().toString(),
-        ...newEvent,
-        color: getRandomColor(),
-      };
-      setEvents([...events, event]);
-      setNewEvent({ title: "", date: "", description: "", familyMember: "전체" });
-      setShowAddForm(false);
+  const loadEvents = async () => {
+    try {
+      // 현재 로그인한 사용자의 family_id 가져오기
+      const currentUser = JSON.parse(localStorage.getItem('currentUser') || '{}');
+      const family_id = currentUser.family_id || 1;
+      
+      const eventsData = await eventsAPI.getEvents({ family_id: family_id });
+      setEvents(eventsData);
+      setIsLoading(false);
+    } catch (error) {
+      addNotification('error', '이벤트를 불러올 수 없습니다.');
+      setIsLoading(false);
     }
   };
 
-  const getRandomColor = () => {
-    const colors = ["bg-red-500", "bg-blue-500", "bg-green-500", "bg-yellow-500", "bg-purple-500", "bg-pink-500"];
-    return colors[Math.floor(Math.random() * colors.length)];
+  const createEvent = async () => {
+    try {
+      if (!newEvent.title.trim() || !newEvent.event_date) {
+        alert("제목과 날짜를 입력하세요.");
+        return;
+      }
+      const token = localStorage.getItem('access_token');
+      if (!token) {
+        alert("로그인이 필요합니다. 로그인 후 다시 시도하세요.");
+        return;
+      }
+      
+      // 현재 로그인한 사용자의 family_id 가져오기
+      const currentUser = JSON.parse(localStorage.getItem('currentUser') || '{}');
+      const family_id = currentUser.family_id || 1;
+      
+      // type="date"는 YYYY-MM-DD 형태이므로 ISO DateTime으로 변환
+      const eventDateISO = new Date(newEvent.event_date).toISOString();
+
+      await eventsAPI.createEvent({
+        title: newEvent.title,
+        description: newEvent.description,
+        event_date: eventDateISO,
+        family_id: family_id,
+        color: newEvent.color,
+      });
+      
+      // 서버에서 최신 데이터를 다시 로드
+      await loadEvents();
+      setNewEvent({ title: "", event_date: "", description: "", color: "#3B82F6" });
+      setShowAddForm(false);
+      alert("일정이 추가되었습니다.");
+    } catch (error) {
+      addNotification('error', error instanceof Error ? error.message : "일정 생성에 실패했습니다.");
+    }
   };
 
-  const deleteEvent = (id: string) => {
-    setEvents(events.filter(event => event.id !== id));
+  const deleteEvent = async (id: number) => {
+    try {
+      await eventsAPI.deleteEvent(id);
+      // 서버에서 최신 데이터를 다시 로드
+      await loadEvents();
+    } catch (error) {
+      addNotification('error', '이벤트 삭제에 실패했습니다.');
+    }
   };
+
+  if (isLoading) {
+    return (
+      <main className="min-h-screen bg-gradient-to-br from-blue-50 to-purple-50 flex items-center justify-center">
+        <div className="text-center">
+          <div className="text-4xl mb-4">📅</div>
+          <p className="text-gray-600">로딩 중...</p>
+        </div>
+      </main>
+    );
+  }
 
   return (
     <main className="min-h-screen bg-gradient-to-br from-blue-50 to-purple-50 p-8">
@@ -98,8 +132,8 @@ export default function Calendar() {
               />
               <input
                 type="date"
-                value={newEvent.date}
-                onChange={(e) => setNewEvent({ ...newEvent, date: e.target.value })}
+                value={newEvent.event_date}
+                onChange={(e) => setNewEvent({ ...newEvent, event_date: e.target.value })}
                 className="border border-gray-300 rounded-lg px-4 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500"
               />
               <input
@@ -109,20 +143,15 @@ export default function Calendar() {
                 onChange={(e) => setNewEvent({ ...newEvent, description: e.target.value })}
                 className="border border-gray-300 rounded-lg px-4 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500"
               />
-              <select
-                value={newEvent.familyMember}
-                onChange={(e) => setNewEvent({ ...newEvent, familyMember: e.target.value })}
+              <input
+                type="color"
+                value={newEvent.color}
+                onChange={(e) => setNewEvent({ ...newEvent, color: e.target.value })}
                 className="border border-gray-300 rounded-lg px-4 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500"
-              >
-                <option value="전체">전체</option>
-                <option value="아빠">아빠</option>
-                <option value="엄마">엄마</option>
-                <option value="아들">아들</option>
-                <option value="딸">딸</option>
-              </select>
+              />
             </div>
             <button
-              onClick={addEvent}
+              onClick={createEvent}
               className="mt-4 bg-green-600 text-white px-6 py-2 rounded-lg hover:bg-green-700 transition-colors"
             >
               일정 추가
@@ -135,7 +164,10 @@ export default function Calendar() {
           {events.map((event) => (
             <div key={event.id} className="bg-white rounded-xl shadow-lg p-6 border border-gray-100">
               <div className="flex items-start justify-between mb-4">
-                <div className={`w-4 h-4 rounded-full ${event.color} flex-shrink-0 mt-1`}></div>
+                <div 
+                  className="w-4 h-4 rounded-full flex-shrink-0 mt-1" 
+                  style={{ backgroundColor: event.color || '#3B82F6' }}
+                ></div>
                 <button
                   onClick={() => deleteEvent(event.id)}
                   className="text-red-500 hover:text-red-700 text-lg"
@@ -146,9 +178,12 @@ export default function Calendar() {
               <h3 className="text-xl font-semibold text-gray-800 mb-2">{event.title}</h3>
               <p className="text-gray-600 mb-2">{event.description}</p>
               <div className="flex items-center justify-between text-sm text-gray-500">
-                <span>📅 {new Date(event.date).toLocaleDateString('ko-KR')}</span>
-                <span className={`px-2 py-1 rounded-full text-xs text-white ${event.color}`}>
-                  {event.familyMember}
+                <span>📅 {new Date(event.event_date).toLocaleDateString('ko-KR')}</span>
+                <span 
+                  className="px-2 py-1 rounded-full text-xs text-white"
+                  style={{ backgroundColor: event.color || '#3B82F6' }}
+                >
+                  {event.creator_name || '전체'}
                 </span>
               </div>
             </div>

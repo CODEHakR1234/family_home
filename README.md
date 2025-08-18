@@ -68,7 +68,7 @@ npm run dev
 ### Backend
 - **Framework**: FastAPI
 - **Language**: Python 3.13
-- **Database**: SQLite (개발) / PostgreSQL (프로덕션)
+- **Database**: PostgreSQL
 - **ORM**: SQLAlchemy
 - **Authentication**: JWT
 - **Password Hashing**: bcrypt
@@ -85,30 +85,26 @@ npm run dev
 - 캘린더 뷰
 - 일정 알림
 
-### ✅ TODO 관리
-- 가족 할 일 목록
-- 완료 상태 관리
-- 우선순위 설정
-
 ### 📝 게시판
 - 가족 이야기 공간
 - 사진 첨부
 - 댓글 기능
-
-### 🛒 장보기
-- 쇼핑 리스트 관리
-- 물품 체크리스트
-- 가족별 구매 담당
 
 ### 🍽️ 맛집 공유
 - 가족 맛집 정보
 - 리뷰 및 평점
 - 위치 정보
 
+### 📸 사진 앨범
+- 가족 사진 공유
+- 앨범별 정리
+- 사진 업로드/관리
+
 ### 🔧 관리자 기능
 - 사용자 관리
 - 시스템 통계
 - 데이터 백업
+- 가족별 모니터링
 
 ## 🔧 개발
 
@@ -120,8 +116,8 @@ npm run dev
 백엔드에서 `.env` 파일을 생성하고 필요한 설정을 추가하세요:
 
 ```bash
-# 데이터베이스
-DATABASE_URL=sqlite:///./family_home.db
+# 데이터베이스 (PostgreSQL)
+DATABASE_URL=postgresql+psycopg2://postgres:@localhost:5432/family_home
 
 # JWT
 SECRET_KEY=your-super-secret-key
@@ -132,7 +128,7 @@ ALLOWED_ORIGINS=http://localhost:3000
 ```
 
 ### 데이터베이스
-현재 SQLite를 사용하고 있습니다. 프로덕션에서는 PostgreSQL 사용을 권장합니다.
+기본 데이터베이스는 PostgreSQL입니다.
 
 ## 🚀 배포
 

@@ -2,6 +2,28 @@ import { NextRequest, NextResponse } from 'next/server';
 
 const BACKEND_URL = process.env.BACKEND_URL || 'http://localhost:8000';
 
+// 공통 헤더 생성 함수
+function createHeaders(request: NextRequest): Record<string, string> {
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+  };
+  
+  const authHeader = request.headers.get('authorization');
+  if (authHeader) {
+    headers['Authorization'] = authHeader;
+  }
+  
+  return headers;
+}
+
+// 공통 에러 처리 함수
+function handleError(error: unknown, path: string) {
+  return NextResponse.json(
+    { error: 'Internal Server Error' },
+    { status: 500 }
+  );
+}
+
 export async function GET(
   request: NextRequest,
   { params }: { params: Promise<{ proxy: string[] }> }
@@ -10,15 +32,7 @@ export async function GET(
   const path = proxy.join('/');
   
   try {
-    // Authorization 헤더 포함
-    const headers: Record<string, string> = {
-      'Content-Type': 'application/json',
-    };
-    
-    const authHeader = request.headers.get('authorization');
-    if (authHeader) {
-      headers['Authorization'] = authHeader;
-    }
+    const headers = createHeaders(request);
     
     const response = await fetch(`${BACKEND_URL}/api/${path}`, {
       method: 'GET',
@@ -28,11 +42,7 @@ export async function GET(
     const data = await response.json();
     return NextResponse.json(data, { status: response.status });
   } catch (error) {
-    console.error('API Proxy Error:', error);
-    return NextResponse.json(
-      { error: 'Internal Server Error' },
-      { status: 500 }
-    );
+    return handleError(error, path);
   }
 }
 
@@ -44,12 +54,11 @@ export async function POST(
   const path = proxy.join('/');
   
   try {
-    // FormData 처리를 위한 특별한 로직
     const contentType = request.headers.get('content-type');
     
     if (contentType && contentType.includes('multipart/form-data')) {
       // FormData인 경우: 원본 헤더와 바디를 그대로 전달
-      const headers = Object.fromEntries(request.headers.entries());
+      const headers = new Headers(request.headers);
       const body = await request.arrayBuffer();
       
       const response = await fetch(`${BACKEND_URL}/api/${path}`, {
@@ -63,15 +72,7 @@ export async function POST(
     } else {
       // JSON인 경우: 일반적인 처리
       const body = await request.text();
-      const headers: Record<string, string> = {
-        'Content-Type': 'application/json',
-      };
-      
-      // Authorization 헤더 포함
-      const authHeader = request.headers.get('authorization');
-      if (authHeader) {
-        headers['Authorization'] = authHeader;
-      }
+      const headers = createHeaders(request);
       
       const response = await fetch(`${BACKEND_URL}/api/${path}`, {
         method: 'POST',
@@ -83,12 +84,7 @@ export async function POST(
       return NextResponse.json(data, { status: response.status });
     }
   } catch (error) {
-    console.error('API Proxy Error:', error);
-    console.error('Path:', path);
-    return NextResponse.json(
-      { error: 'Internal Server Error', details: error instanceof Error ? error.message : 'Unknown error' },
-      { status: 500 }
-    );
+    return handleError(error, path);
   }
 }
 
@@ -116,15 +112,7 @@ export async function PUT(
       return NextResponse.json(data, { status: response.status });
     } else {
       const body = await request.text();
-      const headers: Record<string, string> = {
-        'Content-Type': 'application/json',
-      };
-      
-      // Authorization 헤더 포함
-      const authHeader = request.headers.get('authorization');
-      if (authHeader) {
-        headers['Authorization'] = authHeader;
-      }
+      const headers = createHeaders(request);
       
       const response = await fetch(`${BACKEND_URL}/api/${path}`, {
         method: 'PUT',
@@ -136,11 +124,7 @@ export async function PUT(
       return NextResponse.json(data, { status: response.status });
     }
   } catch (error) {
-    console.error('API Proxy Error:', error);
-    return NextResponse.json(
-      { error: 'Internal Server Error' },
-      { status: 500 }
-    );
+    return handleError(error, path);
   }
 }
 
@@ -152,15 +136,7 @@ export async function DELETE(
   const path = proxy.join('/');
   
   try {
-    // Authorization 헤더 포함
-    const headers: Record<string, string> = {
-      'Content-Type': 'application/json',
-    };
-    
-    const authHeader = request.headers.get('authorization');
-    if (authHeader) {
-      headers['Authorization'] = authHeader;
-    }
+    const headers = createHeaders(request);
     
     const response = await fetch(`${BACKEND_URL}/api/${path}`, {
       method: 'DELETE',
@@ -170,10 +146,6 @@ export async function DELETE(
     const data = await response.json();
     return NextResponse.json(data, { status: response.status });
   } catch (error) {
-    console.error('API Proxy Error:', error);
-    return NextResponse.json(
-      { error: 'Internal Server Error' },
-      { status: 500 }
-    );
+    return handleError(error, path);
   }
 } 
